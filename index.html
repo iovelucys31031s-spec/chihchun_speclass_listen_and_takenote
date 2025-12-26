@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>聽覺策略：做筆記練習</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        
+        /* SEVENTEEN Official Colors */
+        :root {
+            --serenity: #92A8D1;
+            --rose-quartz: #F7CAC9;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            touch-action: none; /* Prevent scrolling on body */
+            background: linear-gradient(180deg, var(--serenity) 0%, var(--rose-quartz) 100%);
+            background-attachment: fixed;
+            min-height: 100vh;
+        }
+
+        .paper-texture {
+            background-color: #fff;
+            background-image: linear-gradient(#e1e1e1 1px, transparent 1px);
+            background-size: 100% 2rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+
+        /* Custom Scrollbar */
+        #paper-container::-webkit-scrollbar { width: 20px; }
+        #paper-container::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 0 8px 8px 0; border-left: 1px solid #ddd; }
+        #paper-container::-webkit-scrollbar-thumb { background: #bdc3c7; border-radius: 10px; border: 4px solid #f1f1f1; }
+        #paper-container::-webkit-scrollbar-thumb:hover { background: #a0a0a0; }
+
+        /* Canvas overlay */
+        #drawing-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 20;
+            touch-action: none; 
+            /* CRITICAL FIX: Multiply mode ensures highlighter doesn't block text */
+            mix-blend-mode: multiply; 
+        }
+        
+        .scroll-mode #drawing-canvas {
+            pointer-events: none !important;
+        }
+
+        .question-box {
+            position: relative;
+            z-index: 10;
+            transition: all 0.3s ease;
+        }
+
+        .question-box.highlight {
+            background-color: rgba(255, 255, 0, 0.3);
+            border: 2px solid #f59e0b;
+            transform: scale(1.02);
+        }
+
+        .question-box.correct {
+            background-color: rgba(34, 197, 94, 0.2);
+            border: 2px solid #22c55e;
+        }
+
+        .question-box.wrong {
+            background-color: rgba(239, 68, 68, 0.2);
+            border: 2px solid #ef4444;
+        }
+        
+        /* Tap Marker Animation */
+        .tap-marker {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(239, 68, 68, 0.8);
+            background-color: rgba(239, 68, 68, 0.2);
+            border-radius: 50%;
+            transform: translate(-50%, -50%) scale(0.5);
+            pointer-events: none;
+            z-index: 100;
+            animation: tap-pulse 0.6s ease-out forwards;
+        }
+
+        @keyframes tap-pulse {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+        }
+
+        /* Modal styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 50;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.6); 
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(4px);
+        }
+        
+        .modal-content {
+            background-color: #fefefe;
+            margin: auto;
+            padding: 24px;
+            border: 1px solid #888;
+            width: 90%;
+            max-width: 480px;
+            border-radius: 1rem;
+            text-align: center;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            position: relative;
+        }
+
+        /* Cover Page Style */
+        #cover-page {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 40;
+            background: linear-gradient(180deg, var(--serenity) 0%, var(--rose-quartz) 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+        }
+
+        .hidden { display: none !important; }
+        
+        .text-serenity-dark { color: #5b7c99; }
+        .bg-serenity { background-color: #92A8D1; }
+        .bg-rose-quartz { background-color: #F7CAC9; }
+
+        /* Pin Pad Styles */
+        .pin-pad-btn {
+            background-color: #f3f4f6;
+            border-radius: 0.5rem;
+            padding: 1rem;
+            font-size: 1.25rem;
+            font-weight: bold;
+            color: #374151;
+            transition: background-color 0.2s;
+        }
+        .pin-pad-btn:active { background-color: #d1d5db; }
+        
+        /* Active Tool Style */
+        .tool-active {
+            background-color: #92A8D1 !important;
+            color: white !important;
+            border-color: #92A8D1 !important;
+            transform: scale(1.05);
+        }
+
+        /* Select Dropdown Style */
+        .speed-select {
+            background-color: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.5rem;
+            padding: 0.25rem 0.5rem;
+            font-size: 0.875rem;
+            color: #475569;
+            outline: none;
+            cursor: pointer;
+        }
+        .speed-select:focus {
+            border-color: #92A8D1;
+            box-shadow: 0 0 0 2px rgba(146, 168, 209, 0.2);
+        }
+        
+        /* Level Select Style */
+        .level-select {
+            background-color: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+            padding: 0.25rem 1.5rem 0.25rem 0.5rem;
+            color: #5b7c99;
+            font-weight: bold;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+
+        /* Progress Bar Styles */
+        .progress-container {
+            width: 100%;
+            background-color: #e2e8f0;
+            border-radius: 9999px;
+            height: 0.75rem;
+            margin-top: 0.5rem;
+            overflow: hidden;
+        }
+        .progress-bar {
+            height: 100%;
+            background-color: #92A8D1; /* Serenity Blue */
+            border-radius: 9999px;
+            transition: width 0.5s ease-in-out;
+        }
+        
+        /* Navigation Button Styles */
+        .nav-btn {
+            background-color: white;
+            color: #5b7c99;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+            width: 2.5rem;
+            height: 2.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+        .nav-btn:hover { background-color: #f1f5f9; }
+        .nav-btn:active { transform: scale(0.95); }
+        .nav-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- Cover Page -->
+    <div id="cover-page">
+        <div class="bg-white text-serenity-dark p-8 rounded-2xl shadow-2xl w-11/12 max-w-md text-center animate-fade-in-up">
+            <div class="text-6xl mb-4">🚀</div>
+            <h1 class="text-3xl font-bold mb-2">聽覺策略：做筆記練習</h1>
+            <h2 class="text-2xl font-bold mb-6">高效率大腦特訓</h2>
+            <p class="text-gray-400 mb-8 text-sm tracking-widest">AUDITORY STRATEGY TRAINING</p>
+            
+            <div class="mb-4 text-left">
+                <label for="student-name" class="block text-gray-500 text-sm font-bold mb-2">特務代號 (姓名)：</label>
+                <input type="text" id="student-name" class="bg-gray-50 appearance-none border-2 border-gray-200 rounded-xl w-full py-3 px-4 text-gray-700 leading-tight focus:outline-none focus:border-[#92A8D1] text-lg transition-colors" placeholder="例如：王小明">
+            </div>
+
+            <!-- Question Count Selection -->
+            <div class="mb-8 text-left">
+                <label for="question-count-select" class="block text-gray-500 text-sm font-bold mb-2">本次任務題數：</label>
+                <select id="question-count-select" class="bg-gray-50 appearance-none border-2 border-gray-200 rounded-xl w-full py-3 px-4 text-gray-700 leading-tight focus:outline-none focus:border-[#92A8D1] text-lg transition-colors cursor-pointer">
+                    <option value="1">1 題 (體驗)</option>
+                    <option value="2">2 題</option>
+                    <option value="3">3 題</option>
+                    <option value="4">4 題</option>
+                    <option value="5" selected>5 題 (完整)</option>
+                </select>
+            </div>
+
+            <button onclick="startGame()" class="bg-serenity hover:opacity-90 text-white font-bold py-3 px-8 rounded-full w-full text-lg shadow-lg transition transform active:scale-95">
+                接受任務 <i class="fas fa-arrow-right ml-2"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header id="game-header" class="bg-white/90 backdrop-blur-sm text-serenity-dark p-3 flex justify-between items-center shadow-sm shrink-0 hidden z-30 gap-2">
+        <!-- Left: Home & Level Nav -->
+        <div class="flex items-center gap-2">
+            <!-- Home Button -->
+            <button onclick="goToHome()" class="nav-btn text-lg" title="回首頁">
+                <i class="fas fa-home"></i>
+            </button>
+            
+            <div class="flex items-center bg-white rounded-lg border border-gray-200 p-1 gap-1">
+                <button onclick="prevLevel()" id="btn-prev-level" class="w-8 h-8 flex items-center justify-center text-gray-500 hover:text-serenity-dark rounded hover:bg-gray-50">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+                
+                <select id="level-select" onchange="changeLevel(this.value)" class="level-select border-none py-1 px-2 focus:ring-0">
+                    <option value="0">第一關：搜尋雷達</option>
+                    <option value="1">第二關：改錯行動</option>
+                    <option value="2">第三關：精準選答</option>
+                    <option value="3">第四關：關鍵鎖定</option>
+                    <option value="4">第五關：戰略整合</option>
+                    <option value="5">第六關：大師特訓</option>
+                </select>
+
+                <button onclick="nextLevel()" id="btn-next-level" class="w-8 h-8 flex items-center justify-center text-gray-500 hover:text-serenity-dark rounded hover:bg-gray-50">
+                    <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Right: Restart -->
+        <button onclick="restartLevel()" class="bg-white hover:bg-gray-50 text-gray-500 px-3 py-1 rounded text-sm border border-gray-200 shadow-sm transition-colors whitespace-nowrap">
+            <i class="fas fa-redo"></i> <span class="hidden sm:inline">重來</span>
+        </button>
+    </header>
+
+    <!-- Game Area -->
+    <main class="flex-grow relative overflow-hidden flex justify-center p-4 hidden" id="game-area">
+        <div id="paper-wrapper" class="w-full max-w-3xl h-full relative">
+            <div id="paper-container" class="paper-texture w-full h-full rounded-lg border border-gray-200 p-6 relative overflow-y-auto select-none shadow-xl scroll-smooth">
+                
+                <div class="text-center border-b-2 border-gray-300 pb-4 mb-6">
+                    <h2 class="text-2xl font-bold text-gray-700 tracking-widest">聽覺策略：做筆記練習</h2>
+                    <p class="text-gray-500 mt-2 text-lg">姓名：<span id="paper-name" class="text-serenity-dark font-bold underline decoration-2 underline-offset-4">__________</span></p>
+                </div>
+
+                <!-- Dynamic Questions Container -->
+                <div id="questions-container" class="space-y-6 relative pb-20">
+                    <!-- Content injected via JS -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Control Bar -->
+    <footer id="game-footer" class="bg-white/95 backdrop-blur p-4 border-t border-white/20 shrink-0 hidden z-30 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+        <div class="max-w-4xl mx-auto flex flex-col gap-3">
+            <!-- Top Row: Tools & Navigation -->
+            <div class="flex flex-wrap justify-between items-center w-full gap-2">
+                
+                <!-- Left: Audio & Speed -->
+                <div class="flex items-center gap-2">
+                    <button id="btn-listen" class="bg-[#22c55e] hover:bg-[#16a34a] text-white font-bold py-2 px-4 rounded-full shadow-md active:scale-95 transition-transform flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shrink-0">
+                        <i class="fas fa-volume-up text-lg"></i>
+                        <span id="listen-text" class="hidden sm:inline text-sm">聽指令</span>
+                    </button>
+
+                    <div class="flex items-center gap-1 bg-gray-50 rounded-lg border border-gray-200 px-2 py-1">
+                        <i class="fas fa-tachometer-alt text-gray-400 text-xs"></i>
+                        <select id="game-speed-select" class="speed-select bg-transparent border-none p-0 text-xs focus:ring-0">
+                            <option value="0.5">0.5x (慢)</option>
+                            <option value="0.7">0.7x</option>
+                            <option value="0.9" selected>0.9x (預設)</option>
+                            <option value="1.0">1.0x (正常)</option>
+                            <option value="1.2">1.2x</option>
+                            <option value="1.5">1.5x (快)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Center: Tools -->
+                <div id="tool-controls" class="flex gap-2 hidden order-3 sm:order-2 w-full sm:w-auto justify-center mt-2 sm:mt-0 flex-wrap">
+                    <button id="btn-hand" class="bg-gray-100 text-gray-600 p-3 rounded-full hover:bg-gray-200 active:bg-blue-100 border border-gray-200 transition-colors tool-btn" title="滑動模式">
+                        <i class="fas fa-hand-paper"></i>
+                    </button>
+                    <button id="btn-highlighter" class="bg-gray-100 text-gray-600 p-3 rounded-full hover:bg-gray-200 active:bg-yellow-100 border border-gray-200 transition-colors tool-btn" title="螢光筆">
+                        <i class="fas fa-highlighter text-yellow-500"></i>
+                    </button>
+                    <div class="flex items-center gap-1">
+                        <button id="btn-pen" class="bg-gray-100 text-gray-600 p-3 rounded-full hover:bg-gray-200 active:bg-blue-100 border border-gray-200 transition-colors tool-btn" title="紅筆">
+                            <i class="fas fa-pen"></i>
+                        </button>
+                        <!-- Pen Size Select -->
+                        <select id="pen-size-select" class="speed-select bg-white h-full" title="筆觸粗細">
+                            <option value="1">細</option>
+                            <option value="2">中</option>
+                            <option value="3" selected>粗</option>
+                        </select>
+                    </div>
+                    <button id="btn-eraser" class="bg-gray-100 text-gray-600 p-3 rounded-full hover:bg-gray-200 active:bg-red-100 border border-gray-200 transition-colors tool-btn" title="橡皮擦">
+                        <i class="fas fa-eraser"></i>
+                    </button>
+                </div>
+
+                <!-- Right: Question Navigation -->
+                <div class="flex gap-2 order-2 sm:order-3">
+                    <button id="btn-prev" onclick="prevQuestion()" class="bg-white text-serenity-dark hover:bg-gray-50 font-bold py-2 px-4 rounded-lg shadow-sm border border-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-sm">
+                        <i class="fas fa-arrow-left"></i> 上一題
+                    </button>
+                    <button id="btn-next" class="bg-serenity hover:opacity-90 text-white font-bold py-2 px-6 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all text-sm" disabled>
+                        下一題 <i class="fas fa-arrow-right ml-1"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Progress Bar Section (Swapped Text Positions) -->
+            <div class="w-full flex flex-col gap-1 mt-1">
+                <div class="flex justify-between items-center text-xs text-gray-500 font-medium">
+                    <span id="instruction-text" class="text-gray-400">點擊綠色按鈕開始</span>
+                    <span id="progress-text">已完成: 0 / 5 題</span>
+                </div>
+                <div class="progress-container">
+                    <div id="progress-fill" class="progress-bar" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Level Intro Modal -->
+    <div id="intro-modal" class="modal">
+        <div class="modal-content">
+            <div class="bg-serenity text-white w-16 h-16 rounded-full flex items-center justify-center text-2xl font-bold mx-auto mb-4 shadow-md" id="intro-badge">1</div>
+            <h3 id="intro-title" class="text-2xl font-bold mb-2 text-gray-800">第一關：神射手</h3>
+            
+            <div class="bg-blue-50/50 p-4 rounded-lg border border-blue-100 mb-6">
+                <p id="intro-desc" class="text-gray-600 text-lg leading-relaxed text-left">說明文字...</p>
+                
+                <div class="mt-4 flex gap-2 items-center">
+                    <!-- Separate Speech Button and Speed Control for Intro -->
+                    <button onclick="speakIntro()" class="flex-grow bg-white border border-serenity text-serenity-dark hover:bg-blue-50 font-bold text-sm py-2 rounded flex items-center justify-center gap-2 transition-colors">
+                        <i class="fas fa-volume-up"></i> 聽關卡說明
+                    </button>
+                    
+                    <div class="flex items-center gap-1 bg-white rounded border border-gray-200 px-2 py-2 h-full">
+                        <i class="fas fa-tachometer-alt text-gray-400 text-xs"></i>
+                        <select id="intro-speed-select" class="speed-select bg-transparent border-none p-0 text-xs focus:ring-0">
+                            <option value="0.8">0.8x</option>
+                            <option value="1.0" selected>1.0x</option>
+                            <option value="1.2">1.2x</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="startLevelActual()" class="bg-serenity hover:opacity-90 text-white px-8 py-3 rounded-full font-bold text-lg shadow-lg w-full transition transform active:scale-95">
+                準備好了，開始！
+            </button>
+        </div>
+    </div>
+
+    <!-- Teacher Check Modal (Pin Pad) -->
+    <div id="teacher-modal" class="modal">
+        <div class="modal-content" style="max-width: 360px;">
+            <div class="text-4xl mb-2">👩‍🏫</div>
+            <h3 class="text-xl font-bold mb-4 text-gray-800">請老師檢查</h3>
+            <p class="text-gray-500 mb-4 text-sm">確認無誤後，請老師輸入密碼</p>
+            
+            <!-- Display Dots -->
+            <div class="flex justify-center gap-3 mb-6">
+                <div class="w-4 h-4 rounded-full bg-gray-200 dot-1"></div>
+                <div class="w-4 h-4 rounded-full bg-gray-200 dot-2"></div>
+                <div class="w-4 h-4 rounded-full bg-gray-200 dot-3"></div>
+                <div class="w-4 h-4 rounded-full bg-gray-200 dot-4"></div>
+            </div>
+
+            <!-- Keypad -->
+            <div class="grid grid-cols-3 gap-3 mb-4">
+                <button class="pin-pad-btn" onclick="enterPin(1)">1</button>
+                <button class="pin-pad-btn" onclick="enterPin(2)">2</button>
+                <button class="pin-pad-btn" onclick="enterPin(3)">3</button>
+                <button class="pin-pad-btn" onclick="enterPin(4)">4</button>
+                <button class="pin-pad-btn" onclick="enterPin(5)">5</button>
+                <button class="pin-pad-btn" onclick="enterPin(6)">6</button>
+                <button class="pin-pad-btn" onclick="enterPin(7)">7</button>
+                <button class="pin-pad-btn" onclick="enterPin(8)">8</button>
+                <button class="pin-pad-btn" onclick="enterPin(9)">9</button>
+                <button class="pin-pad-btn text-red-500" onclick="clearPin()">C</button>
+                <button class="pin-pad-btn" onclick="enterPin(0)">0</button>
+                <button class="pin-pad-btn text-blue-500" onclick="closeTeacherModal()"><i class="fas fa-times"></i></button>
+            </div>
+             <!-- Hidden Password Hint -->
+        </div>
+    </div>
+
+    <!-- Feedback Modal (Success/Retry) -->
+    <div id="feedback-modal" class="modal">
+        <div class="modal-content animate-bounce-in">
+            <div id="modal-icon" class="text-6xl mb-4">🎉</div>
+            <h3 id="modal-title" class="text-2xl font-bold mb-2">太棒了！</h3>
+            <p id="modal-message" class="text-gray-600 mb-6">你找到了正確的位置！</p>
+            <button id="feedback-btn" onclick="handleFeedbackClick()" class="bg-serenity text-white px-8 py-2 rounded-full font-bold shadow-md hover:opacity-90 transition">繼續</button>
+        </div>
+    </div>
+
+    <script>
+        // --- Dynamic Question Database (The Master Pool) ---
+        const questionDatabase = [
+            // MC Questions
+            { 
+                id: "q1", 
+                type: "mc", 
+                text: "1. ( ) 荷蘭人在台灣南部建立了______。", 
+                options: ["(1)熱蘭遮城", "(2)紅毛城", "(3)億載金城", "(4)台北城"],
+                numStr: "第一題",
+                contentStr: "荷蘭人在台灣南部建立了什麼城",
+                keyClue: "荷蘭人和台灣南部",
+                correctOption: "1",
+                correctText: "熱蘭遮城"
+            },
+            { 
+                id: "q2", 
+                type: "mc", 
+                text: "2. ( ) 明朝將領______諭退佔領澎湖的荷蘭人。", 
+                options: ["(1)鄭芝龍", "(2)沈有容", "(3)施琅", "(4)陳永華"],
+                numStr: "第二題",
+                contentStr: "明朝將領誰諭退佔領澎湖的荷蘭人",
+                keyClue: "明朝將領和諭退荷蘭人",
+                correctOption: "2",
+                correctText: "沈有容"
+            },
+            { 
+                id: "q3", 
+                type: "mc", 
+                text: "3. ( ) 牡丹社事件後，日軍在______登陸。", 
+                options: ["(1)基隆", "(2)屏東", "(3)高雄", "(4)台南"],
+                numStr: "第三題",
+                contentStr: "牡丹社事件後，日軍在哪裡登陸",
+                keyClue: "牡丹社事件和登陸",
+                correctOption: "2",
+                correctText: "屏東"
+            },
+            { 
+                id: "q4", 
+                type: "mc", 
+                text: "4. ( ) 甲午戰爭後，清廷與日本簽訂______割讓台灣。", 
+                options: ["(1)南京條約", "(2)馬關條約", "(3)天津條約", "(4)辛丑和約"],
+                numStr: "第四題",
+                contentStr: "甲午戰爭後，清廷與日本簽訂什麼條約割讓台灣",
+                keyClue: "甲午戰爭和割讓台灣",
+                correctOption: "2",
+                correctText: "馬關條約"
+            },
+            { 
+                id: "q5", 
+                type: "mc", 
+                text: "5. ( ) 霧社事件的領導人是______。", 
+                options: ["(1)莫那魯道", "(2)余清芳", "(3)羅福星", "(4)林少貓"],
+                numStr: "第五題",
+                contentStr: "霧社事件的領導人是誰",
+                keyClue: "霧社事件和領導人",
+                correctOption: "1",
+                correctText: "莫那魯道"
+            },
+            // TF Questions (Errors for Correction)
+            { 
+                id: "q6", 
+                type: "tf", 
+                text: "6. ( ) 日本總督府設在今天的台中市。", 
+                options: [],
+                numStr: "第六題",
+                contentStr: "日本總督府設在今天的台中市",
+                keyClue: "日本總督府",
+                wrongPart: "台中市",
+                correctAnswer: "台北市"
+            },
+            { 
+                id: "q7", 
+                type: "tf", 
+                text: "7. ( ) 台灣第一條鐵路是在日治時期完成的。", 
+                options: [],
+                numStr: "第七題",
+                contentStr: "台灣第一條鐵路是在日治時期完成的",
+                keyClue: "台灣第一條鐵路",
+                wrongPart: "日治",
+                correctAnswer: "清朝"
+            },
+            { 
+                id: "q8", 
+                type: "tf", 
+                text: "8. ( ) 八田與一設計了日月潭水庫。", 
+                options: [],
+                numStr: "第八題",
+                contentStr: "八田與一設計了日月潭水庫",
+                keyClue: "八田與一",
+                wrongPart: "日月潭水庫",
+                correctAnswer: "嘉南大圳"
+            },
+            { 
+                id: "q9", 
+                type: "tf", 
+                text: "9. ( ) 鄭成功趕走了佔領台灣的西班牙人。", 
+                options: [],
+                numStr: "第九題",
+                contentStr: "鄭成功趕走了佔領台灣的西班牙人",
+                keyClue: "鄭成功",
+                wrongPart: "西班牙人",
+                correctAnswer: "荷蘭人"
+            },
+            { 
+                id: "q10", 
+                type: "tf", 
+                text: "10. ( ) 台灣在清朝時期開始有星期制。", 
+                options: [],
+                numStr: "第十題",
+                contentStr: "台灣在清朝時期開始有星期制",
+                keyClue: "星期制",
+                wrongPart: "清朝",
+                correctAnswer: "日治"
+            }
+        ];
+
+        // Level Configurations
+        const levelConfigs = [
+            { id: 1, title: "第一關：搜尋雷達", desc: "任務說明：\n\n這關是「聽覺策略」的基礎訓練。\n系統會隨機唸出 5 個題目。\n請專心聽「題號」與「題目內容」，迅速在螢幕上點選正確的題目。", mode: "click", requiresTeacher: false, count: 5, filter: () => true },
+            { id: 2, title: "第二關：改錯行動", desc: "任務說明：\n\n本關卡專攻「是非題」。\n請找出題目中的錯誤（使用紅筆畫掉），並寫上正確答案。\n注意聽老師說哪裡是錯的喔！", mode: "draw", requiresTeacher: true, count: 5, filter: (q) => q.type === 'tf' },
+            { id: 3, title: "第三關：精準選答", desc: "任務說明：\n\n本關卡專攻「選擇題」。\n老師會分析題目並給出答案。\n請直接將正確的「選項號碼」寫在題號旁邊。", mode: "draw", requiresTeacher: true, count: 5, filter: (q) => q.type === 'mc' },
+            { id: 4, title: "第四關：關鍵鎖定", desc: "任務說明：\n\n請拿出「螢光筆」。\n老師會唸出題目中的「關鍵線索」。\n請準確地把線索畫線標記，這能幫助你判斷答案。", mode: "draw", requiresTeacher: true, count: 5, filter: () => true },
+            { id: 5, title: "第五關：戰略整合", desc: "任務說明：\n\n這關是進階挑戰！同一題有兩個步驟：\n1. 用螢光筆畫出題目線索。\n2. 用紅筆進行訂正或寫答案。\n請一次聽完指令，完成兩個動作。", mode: "draw", requiresTeacher: true, count: 5, filter: () => true },
+            { id: 6, title: "第六關：大師特訓", desc: "任務說明：\n\n最終考驗！\n老師會連續唸「兩題」的指令。\n這考驗你的記憶力與切換速度，請依序完成任務！", mode: "draw", requiresTeacher: true, count: 5, // Use 5 tasks (pairs of questions) to cover all 10 questions
+                filter: () => true }
+        ];
+
+        // State
+        let currentLevelIndex = 0;
+        let currentTasks = []; 
+        let currentTaskIndex = 0;
+        let studentName = "";
+        let canvas, ctx;
+        let isDrawing = false;
+        let canInteract = false;
+        let currentPin = "";
+        const TEACHER_PIN = "1005"; 
+        let currentTool = 'scroll'; 
+        let lastPos = {x:0, y:0}; 
+        let questionsPerLevel = 5; 
+        let currentPenWidth = 3; 
+
+        
+        let gameSpeechRate = 0.9; 
+        let introSpeechRate = 1.0; 
+
+        // Helper: Shuffle Array
+        function shuffleArray(array) {
+            let arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        // Helper: Convert Number '2' to '二'
+        function formatAudioNum(str) {
+            return str.replace(/2/g, "二");
+        }
+
+        // --- Core Logic: Generate Tasks Dynamically ---
+        function generateTasksForLevel(levelIndex) {
+            const config = levelConfigs[levelIndex];
+            let pool = questionDatabase.filter(config.filter);
+            pool = shuffleArray(pool); 
+            
+            const tasks = [];
+            
+            // Level 6 is special (Pairs)
+            if (config.id === 6) {
+                // FIXED: Use questionsPerLevel to determine how many pairs
+                // Clamp to max possible pairs from pool
+                const maxPairs = Math.floor(pool.length / 2);
+                const loopCount = Math.min(questionsPerLevel, maxPairs);
+
+                for(let i=0; i<loopCount; i++) {
+                    if(pool.length < 2) break; 
+                    const q1 = pool.pop();
+                    const q2 = pool.pop();
+                    
+                    let audioText = "注意聽兩題。";
+                    audioText += generateAudioText(q1, 5); 
+                    audioText += "。"; 
+                    audioText += generateAudioText(q2, 5);
+                    
+                    tasks.push({
+                        id: `l6-${i}`,
+                        audio: formatAudioNum(audioText),
+                        targetId: q1.id 
+                    });
+                }
+            } else {
+                // Levels 1-5
+                // FIXED: Use questionsPerLevel
+                const count = Math.min(questionsPerLevel, pool.length);
+                for(let i=0; i<count; i++) {
+                    const q = pool[i];
+                    tasks.push({
+                        id: `l${config.id}-${i}`,
+                        audio: formatAudioNum(generateAudioText(q, config.id)),
+                        targetId: q.id
+                    });
+                }
+            }
+            return tasks;
+        }
+
+        function generateAudioText(q, levelId) {
+            let text = `${q.numStr}，${q.contentStr}。`;
+
+            if (levelId === 1) {
+                return text;
+            } 
+            else if (levelId === 2) {
+                return text + `${q.wrongPart}畫掉，寫上${q.correctAnswer}。`;
+            }
+            else if (levelId === 3) {
+                return text + `這一題應該選${q.correctText}。`;
+            }
+            else if (levelId === 4) {
+                return text + `把${q.keyClue}畫線。`; 
+            }
+            else if (levelId === 5) {
+                if (q.type === 'mc') {
+                    return text + `把${q.keyClue}畫線，這一題應該選${q.correctText}。`;
+                } else {
+                    return text + `把${q.keyClue}畫線，${q.wrongPart}畫掉寫${q.correctAnswer}。`;
+                }
+            }
+            return text;
+        }
+
+        // --- Navigation Logic (MANUAL RESET) ---
+        function fullReset() {
+            window.speechSynthesis.cancel();
+            
+            // Reset DOM elements directly
+            document.getElementById('cover-page').classList.remove('hidden');
+            document.getElementById('game-header').classList.add('hidden');
+            document.getElementById('game-area').classList.add('hidden');
+            document.getElementById('game-footer').classList.add('hidden');
+            
+            document.getElementById('intro-modal').style.display = 'none';
+            document.getElementById('teacher-modal').style.display = 'none';
+            document.getElementById('feedback-modal').style.display = 'none';
+            
+            // Reset State
+            currentLevelIndex = 0;
+            currentTaskIndex = 0;
+            currentTasks = [];
+            studentName = "";
+            document.getElementById('student-name').value = "";
+            currentTool = 'scroll';
+            currentPin = "";
+            
+            // Reset UI
+            document.getElementById('level-select').value = 0;
+            document.getElementById('btn-next').disabled = true;
+            document.getElementById('btn-listen').disabled = true;
+            updateProgressUI();
+            
+            if(ctx && canvas) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+        }
+
+        function goToHome() {
+            if(confirm("確定要返回首頁嗎？目前的進度將會遺失。")) {
+                fullReset(); // Using fullReset instead of reload
+            }
+        }
+
+        function changeLevel(val) {
+            const newIndex = parseInt(val);
+            if(newIndex !== currentLevelIndex) {
+                loadLevel(newIndex);
+            }
+        }
+
+        function prevLevel() {
+            if (currentLevelIndex > 0) {
+                loadLevel(currentLevelIndex - 1);
+            }
+        }
+
+        function nextLevel() {
+            if (currentLevelIndex < levelConfigs.length - 1) {
+                loadLevel(currentLevelIndex + 1);
+            }
+        }
+
+        function prevQuestion() {
+            if (currentTaskIndex > 0) {
+                currentTaskIndex--;
+                updateTaskUI();
+                canInteract = true; 
+            }
+        }
+
+        // --- Initialization ---
+        function startGame() {
+            const nameInput = document.getElementById('student-name');
+            const name = nameInput.value.trim();
+            if (!name) { alert("請先輸入你的名字喔！"); return; }
+            studentName = name;
+            
+            // Read question count setting
+            questionsPerLevel = parseInt(document.getElementById('question-count-select').value);
+
+            document.getElementById('paper-name').innerText = studentName;
+            
+            document.getElementById('cover-page').classList.add('hidden');
+            document.getElementById('game-header').classList.remove('hidden');
+            document.getElementById('game-area').classList.remove('hidden');
+            document.getElementById('game-footer').classList.remove('hidden');
+            
+            initGameLogic();
+        }
+
+        function initGameLogic() {
+            renderQuestions();
+            setupCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            loadLevel(0);
+        }
+
+        function renderQuestions() {
+            const container = document.getElementById('questions-container');
+            container.innerHTML = '';
+            questionDatabase.forEach(q => {
+                const div = document.createElement('div');
+                div.id = q.id;
+                div.className = 'question-box bg-white p-4 rounded shadow-sm border border-gray-200 text-lg';
+                
+                let optionsHtml = '';
+                if (q.type === 'mc') {
+                    optionsHtml = `<div class="grid grid-cols-2 gap-2 text-base text-gray-600 pointer-events-none select-none mt-2">
+                        ${q.options.map(opt => `<span>${opt}</span>`).join('')}
+                    </div>`;
+                }
+
+                div.innerHTML = `
+                    <div class="font-bold mb-1 pointer-events-none select-none text-gray-800">${q.text}</div>
+                    ${optionsHtml}
+                `;
+                div.onclick = (e) => handleQuestionClick(e, q.id);
+                container.appendChild(div);
+            });
+        }
+
+        function loadLevel(index) {
+            // Ensure modals are closed
+            document.getElementById('feedback-modal').style.display = 'none';
+            document.getElementById('teacher-modal').style.display = 'none';
+            document.getElementById('intro-modal').style.display = 'none';
+
+            currentLevelIndex = index;
+            currentTaskIndex = 0;
+            const levelConfig = levelConfigs[index];
+            
+            // Update Dropdown UI
+            const levelSelect = document.getElementById('level-select');
+            if(levelSelect) levelSelect.value = index;
+            
+            // Check bounds for Nav Buttons
+            const btnPrev = document.getElementById('btn-prev-level');
+            const btnNext = document.getElementById('btn-next-level');
+            if(btnPrev) btnPrev.disabled = index === 0;
+            if(btnNext) btnNext.disabled = index === levelConfigs.length - 1;
+
+            // Generate Tasks with Correct Count
+            currentTasks = generateTasksForLevel(index);
+            
+            document.getElementById('btn-next').disabled = true; 
+            document.getElementById('tool-controls').classList.add('hidden');
+            document.getElementById('btn-listen').disabled = true;
+            
+            // Clear canvas for new level
+            clearCanvas();
+            
+            const canvasEl = document.getElementById('drawing-canvas');
+            if (levelConfig.mode === 'draw') {
+                if(canvasEl) canvasEl.style.pointerEvents = 'auto';
+                activateTool('hand'); 
+            } else {
+                if(canvasEl) canvasEl.style.pointerEvents = 'none';
+            }
+            
+            updateTaskUI();
+            showIntroModal(levelConfig);
+        }
+
+        function updateTaskUI() {
+            document.getElementById('listen-text').innerText = `聽第 ${currentTaskIndex + 1} 題指令`;
+            document.getElementById('btn-next').disabled = true;
+            document.getElementById('btn-prev').disabled = currentTaskIndex === 0;
+            
+            document.querySelectorAll('.question-box').forEach(el => {
+                el.classList.remove('highlight', 'correct', 'wrong');
+            });
+            canInteract = false;
+            updateProgressUI();
+        }
+
+        function updateProgressUI() {
+            const total = currentTasks.length;
+            if(total === 0) return;
+            const completed = currentTaskIndex; 
+            const pct = (completed / total) * 100;
+            document.getElementById('progress-fill').style.width = `${pct}%`;
+            document.getElementById('progress-text').innerText = `已完成: ${completed} / ${total} 題`;
+        }
+
+        function showIntroModal(levelConfig) {
+            const modal = document.getElementById('intro-modal');
+            document.getElementById('intro-badge').innerText = levelConfig.id;
+            document.getElementById('intro-title').innerText = levelConfig.title.split('：')[1];
+            document.getElementById('intro-desc').innerText = levelConfig.desc;
+            modal.style.display = 'flex';
+        }
+
+        function speakIntro() {
+            const level = levelConfigs[currentLevelIndex];
+            speak(level.desc, introSpeechRate);
+        }
+
+        function startLevelActual() {
+            document.getElementById('intro-modal').style.display = 'none';
+            window.speechSynthesis.cancel();
+            document.getElementById('btn-listen').disabled = false;
+            
+            const level = levelConfigs[currentLevelIndex];
+            if (level.mode === 'draw') {
+                 document.getElementById('tool-controls').classList.remove('hidden');
+            }
+        }
+
+        // --- Audio Logic ---
+        const gameSpeedSelect = document.getElementById('game-speed-select');
+        gameSpeedSelect.addEventListener('change', (e) => {
+            gameSpeechRate = parseFloat(e.target.value);
+        });
+
+        const introSpeedSelect = document.getElementById('intro-speed-select');
+        introSpeedSelect.addEventListener('change', (e) => {
+            introSpeechRate = parseFloat(e.target.value);
+        });
+
+        document.getElementById('btn-listen').addEventListener('click', () => {
+            const task = currentTasks[currentTaskIndex];
+            const currentRate = parseFloat(document.getElementById('game-speed-select').value);
+            speak(task.audio, currentRate);
+            canInteract = true;
+            
+            if(levelConfigs[currentLevelIndex].mode === 'draw') {
+                document.getElementById('btn-next').disabled = false;
+            }
+        });
+
+        function speak(text, rate) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'zh-TW';
+                utterance.rate = rate; 
+                window.speechSynthesis.speak(utterance);
+            } else {
+                alert("您的裝置不支援語音功能");
+            }
+        }
+
+        // --- Pen Size Logic ---
+        const penSizeSelect = document.getElementById('pen-size-select');
+        penSizeSelect.addEventListener('change', (e) => {
+            currentPenWidth = parseInt(e.target.value);
+            if (currentTool === 'pen') {
+                ctx.lineWidth = currentPenWidth;
+            }
+        });
+
+        // --- Tools Logic ---
+        function activateTool(tool) {
+            currentTool = tool;
+            const wrapper = document.getElementById('paper-wrapper');
+            
+            document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('tool-active'));
+
+            if (tool === 'hand') {
+                document.getElementById('btn-hand').classList.add('tool-active');
+                wrapper.classList.add('scroll-mode');
+            } else if (tool === 'pen') {
+                document.getElementById('btn-pen').classList.add('tool-active');
+                wrapper.classList.remove('scroll-mode');
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.lineWidth = currentPenWidth;
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+            } else if (tool === 'highlighter') {
+                document.getElementById('btn-highlighter').classList.add('tool-active');
+                wrapper.classList.remove('scroll-mode');
+                
+                // CRITICAL FIX: Multiply mode ensures highlighting
+                ctx.globalCompositeOperation = 'multiply'; 
+                ctx.lineWidth = 15;
+                ctx.strokeStyle = 'rgba(255, 255, 0, 1.0)'; 
+                ctx.lineCap = 'round'; 
+                ctx.lineJoin = 'round';
+            } else if (tool === 'eraser') {
+                document.getElementById('btn-eraser').classList.add('tool-active');
+                wrapper.classList.remove('scroll-mode');
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.strokeStyle = 'rgba(0,0,0,1)'; 
+                ctx.lineWidth = 30; 
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+            }
+        }
+
+        document.getElementById('btn-hand').addEventListener('click', () => activateTool('hand'));
+        document.getElementById('btn-pen').addEventListener('click', () => activateTool('pen'));
+        document.getElementById('btn-highlighter').addEventListener('click', () => activateTool('highlighter'));
+        document.getElementById('btn-eraser').addEventListener('click', () => activateTool('eraser'));
+
+        // --- Interaction: Click Mode ---
+        function createTapMarker(x, y) {
+            const marker = document.createElement('div');
+            marker.className = 'tap-marker';
+            marker.style.left = x + 'px';
+            marker.style.top = y + 'px';
+            document.body.appendChild(marker);
+            setTimeout(() => marker.remove(), 600);
+        }
+
+        function handleQuestionClick(e, qId) {
+            const level = levelConfigs[currentLevelIndex];
+            if (level.mode !== 'click' || !canInteract) return;
+            
+            createTapMarker(e.clientX, e.clientY);
+            const task = currentTasks[currentTaskIndex];
+            const el = document.getElementById(qId);
+
+            if (qId === task.targetId) {
+                el.classList.add('correct');
+                // Pass callback ONLY for correct answers to advance
+                showFeedback(true, "很好！", "你跟上老師的速度了", () => {
+                     proceedToNextTask();
+                });
+                document.getElementById('btn-next').disabled = false;
+            } else {
+                el.classList.add('wrong');
+                // NO callback for wrong answers, so button just closes modal
+                showFeedback(false, "再試一次", "注意聽老師說的是哪一題喔。"); 
+                speak("不對喔，再聽一次。" + task.audio, gameSpeechRate);
+                setTimeout(() => el.classList.remove('wrong'), 1000);
+            }
+        }
+
+        // --- Interaction: Drawing ---
+        function setupCanvas() {
+            const container = document.getElementById('paper-container');
+            // Remove existing canvas if present (Fixes duplication bug)
+            let existing = document.getElementById('drawing-canvas');
+            if (existing) existing.remove();
+
+            canvas = document.createElement('canvas');
+            canvas.id = 'drawing-canvas';
+            container.appendChild(canvas);
+            ctx = canvas.getContext('2d');
+            resizeCanvas();
+
+            // Use simple event listeners
+            canvas.addEventListener('touchstart', startDraw, {passive: false});
+            canvas.addEventListener('touchmove', draw, {passive: false});
+            canvas.addEventListener('touchend', stopDraw);
+            canvas.addEventListener('mousedown', startDraw);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', stopDraw);
+        }
+
+        function resizeCanvas() {
+            if (!canvas) return;
+            const container = document.getElementById('paper-container');
+            canvas.width = container.offsetWidth;
+            canvas.height = container.scrollHeight; 
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            
+            if (currentTool === 'eraser') {
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.strokeStyle = 'rgba(0,0,0,1)';
+                ctx.lineWidth = 30;
+            } else if (currentTool === 'highlighter') {
+                ctx.globalCompositeOperation = 'multiply';
+                ctx.lineWidth = 15;
+                ctx.strokeStyle = 'rgba(255, 255, 0, 1.0)'; 
+            } else {
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.lineWidth = currentPenWidth;
+                ctx.strokeStyle = '#ef4444';
+            }
+        }
+
+        function getTouchPos(canvasDom, touchEvent) {
+            const rect = canvasDom.getBoundingClientRect();
+            const clientX = touchEvent.touches ? touchEvent.touches[0].clientX : touchEvent.clientX;
+            const clientY = touchEvent.touches ? touchEvent.touches[0].clientY : touchEvent.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function startDraw(e) {
+            if (levelConfigs[currentLevelIndex].mode === 'click') return;
+            if (currentTool === 'hand') return;
+
+            if (!canInteract) {
+                const rate = parseFloat(document.getElementById('game-speed-select').value);
+                speak("請先按綠色按鈕聽題目", rate);
+                return;
+            }
+            
+            e.preventDefault(); 
+            isDrawing = true;
+            lastPos = getTouchPos(canvas, e); 
+            
+            ctx.beginPath();
+            ctx.moveTo(lastPos.x, lastPos.y);
+            ctx.lineTo(lastPos.x, lastPos.y); 
+            ctx.stroke();
+        }
+
+        function draw(e) {
+            if (!isDrawing || currentTool === 'hand') return;
+            e.preventDefault();
+            
+            const currPos = getTouchPos(canvas, e);
+            ctx.beginPath();
+            ctx.moveTo(lastPos.x, lastPos.y);
+            ctx.lineTo(currPos.x, currPos.y);
+            ctx.stroke();
+            lastPos = currPos;
+        }
+
+        function stopDraw() {
+            isDrawing = false;
+        }
+
+        function clearCanvas() {
+            if(canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // --- Teacher Check Logic ---
+        document.getElementById('btn-next').addEventListener('click', () => {
+            const level = levelConfigs[currentLevelIndex];
+            
+            if (level.requiresTeacher) {
+                openTeacherModal();
+            } else {
+                proceedToNextTask();
+            }
+        });
+
+        function openTeacherModal() {
+            currentPin = "";
+            updatePinDots();
+            document.getElementById('teacher-modal').style.display = 'flex';
+        }
+
+        function closeTeacherModal() {
+            document.getElementById('teacher-modal').style.display = 'none';
+        }
+
+        function enterPin(num) {
+            if (currentPin.length < 4) {
+                currentPin += num;
+                updatePinDots();
+                
+                if (currentPin.length === 4) {
+                    setTimeout(checkPin, 200);
+                }
+            }
+        }
+
+        function clearPin() {
+            currentPin = "";
+            updatePinDots();
+        }
+
+        function updatePinDots() {
+            for (let i = 1; i <= 4; i++) {
+                const dot = document.querySelector(`.dot-${i}`);
+                if (i <= currentPin.length) {
+                    dot.classList.remove('bg-gray-200');
+                    dot.classList.add('bg-serenity');
+                } else {
+                    dot.classList.add('bg-gray-200');
+                    dot.classList.remove('bg-serenity');
+                }
+            }
+        }
+
+        function checkPin() {
+            if (currentPin === TEACHER_PIN) {
+                closeTeacherModal();
+                proceedToNextTask();
+            } else {
+                alert("密碼錯誤，請老師再試一次");
+                clearPin();
+            }
+        }
+
+        function proceedToNextTask() {
+            if (currentTaskIndex < currentTasks.length - 1) {
+                currentTaskIndex++;
+                updateTaskUI();
+            } else {
+                // Level Complete or Game Complete
+                const btn = document.getElementById('feedback-btn');
+                
+                if (currentLevelIndex < levelConfigs.length - 1) {
+                    // Normal Level Complete
+                    btn.innerText = "繼續";
+                    btn.style.display = 'inline-block';
+                    // FIX: Pass callback for level progression
+                    showFeedback(true, "恭喜過關！", "準備進入下一關挑戰！", () => {
+                        loadLevel(currentLevelIndex + 1);
+                    });
+                } else {
+                    // Last Level Complete (Game Over)
+                    // HIDE BUTTON as requested
+                    btn.style.display = 'none';
+                    showFeedback(true, "特訓完成！", "你已經是筆記大師了！<br><span class='text-sm text-gray-500'>(請重新整理網頁回到首頁)</span>");
+                }
+            }
+        }
+
+        function restartLevel() {
+            if(confirm("確定要重新開始這一關嗎？")) {
+                loadLevel(currentLevelIndex);
+            }
+        }
+
+        // --- Feedback Modal ---
+        const modal = document.getElementById('feedback-modal');
+        let onModalClose = null;
+
+        function showFeedback(isSuccess, title, msg, callback) {
+            const icon = document.getElementById('modal-icon');
+            const modalTitle = document.getElementById('modal-title');
+            const modalMsg = document.getElementById('modal-message');
+            const btn = document.getElementById('feedback-btn');
+            
+            icon.innerText = isSuccess ? "🎉" : "💪";
+            modalTitle.innerText = title;
+            modalTitle.className = isSuccess ? "text-2xl font-bold mb-2 text-[#5b7c99]" : "text-2xl font-bold mb-2 text-orange-500";
+            modalMsg.innerHTML = msg;
+            
+            // FIX: Clean up old event listeners by replacing the button element with a clone or resetting onclick
+            // Here we just reset onclick directly
+            btn.onclick = null;
+            
+            if (callback) {
+                // If callback provided (Correct Answer or Level Complete), execute it
+                btn.onclick = () => {
+                    closeModal();
+                    callback();
+                };
+            } else {
+                // If no callback (Incorrect Answer), just close modal
+                btn.onclick = () => {
+                    closeModal();
+                };
+            }
+            
+            modal.style.display = 'flex';
+        }
+
+        // Handle Replay Click (Defined inline in proceedToNextTask for end game)
+        function handleFeedbackClick() {
+            // This function is a placeholder, logic is dynamically assigned
+            closeModal();
+        }
+
+        function closeModal() {
+            modal.style.display = 'none';
+        }
+    </script>
+</body>
+</html>
